@@ -68,3 +68,14 @@ test("--help and --version exit 0", () => {
   assert.equal(v.code, 0);
   assert.match(v.stdout.trim(), /^\d+\.\d+\.\d+$/);
 });
+
+test("refuses to overwrite an existing output unless --force", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
+  const out = path.join(dir, "out.json");
+  fs.writeFileSync(out, "keep");
+  const res = run([fixture, "x", "-o", out]);
+  assert.equal(res.code, 2);
+  assert.equal(fs.readFileSync(out, "utf8"), "keep");
+  assert.equal(run([fixture, "x", "-o", out, "--force"]).code, 0);
+  assert.equal(JSON.parse(fs.readFileSync(out, "utf8")).realm, "x");
+});

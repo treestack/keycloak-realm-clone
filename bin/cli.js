@@ -9,6 +9,7 @@ const USAGE = `Usage: keycloak-realm-clone <export.json> <new-realm-name> [optio
 Options:
   -o, --output <file>   Output path (default: <new-realm-name>-realm-export.json)
   --old-name <name>     Override auto-detected source realm name
+  -f, --force           Overwrite the output file if it exists
   --dry-run             Print change summary, write nothing
   -h, --help            Show this help
   -v, --version         Show version`;
@@ -20,7 +21,7 @@ const fail = (code, message) => {
 };
 
 const parseArgs = (argv) => {
-  const opts = { positional: [], output: null, oldName: null, dryRun: false };
+  const opts = { positional: [], output: null, oldName: null, dryRun: false, force: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") return { help: true };
@@ -32,6 +33,7 @@ const parseArgs = (argv) => {
       opts.oldName = argv[++i];
       if (!opts.oldName || opts.oldName.startsWith("-")) fail(1, "--old-name requires a value");
     } else if (arg === "--dry-run") opts.dryRun = true;
+    else if (arg === "-f" || arg === "--force") opts.force = true;
     else if (arg.startsWith("-")) fail(1, `unknown option: ${arg}`);
     else opts.positional.push(arg);
   }
@@ -72,9 +74,23 @@ const main = () => {
     for (const p of summary.secretsRemoved) console.log(`  - ${p}`);
   }
 
+  if (summary.secretsRemaining.length) {
+    console.warn("WARNING: plaintext secrets remain in the output (handle the file securely):");
+    for (const p of summary.secretsRemaining) console.warn(`  - ${p}`);
+  }
+
   if (opts.dryRun) return console.log("Dry run: no file written.");
 
-  fs.writeFileSync(outputFile, JSON.stringify(realm, null, 2), "utf8");
+  try {
+    fs.writeFileSync(outputFile, JSON.stringify(realm, null, 2), {
+      encoding: "utf8",
+      mode: 0o600,
+      flag: opts.force ? "w" : "wx",
+    });
+  } catch (e) {
+    if (e.code === "EEXIST") fail(2, `${outputFile} already exists (use --force to overwrite)`);
+    fail(2, `cannot write ${outputFile}: ${e.message}`);
+  }
   console.log(`Wrote ${outputFile}`);
   console.log("\nNext steps:");
   console.log("1. Import the new realm JSON in the Keycloak Admin Console");

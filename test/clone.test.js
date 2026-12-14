@@ -95,3 +95,21 @@ test("oldRealmName override is honored", () => {
   const { summary } = cloneRealm(input, { newRealmName: "n", oldRealmName: "other" });
   assert.equal(summary.oldRealmName, "other");
 });
+
+test("realm names with $ replacement patterns are used literally", () => {
+  const input = load();
+  input.displayName = `${input.realm} Portal`;
+  const { realm } = cloneRealm(input, { newRealmName: "a$&b" });
+  assert.equal(realm.realm, "a$&b");
+  assert.equal(realm.displayName, "a$&b Portal");
+  assert.ok(realm.defaultRole.name.includes("default-roles-a$&b"));
+});
+
+test("reports plaintext secrets that remain, not masked ones", () => {
+  const input = load();
+  input.clients[0].secret = "real-plaintext";
+  input.smtpServer = { password: "**********" };
+  const { summary } = cloneRealm(input, { newRealmName: "x" });
+  assert.ok(summary.secretsRemaining.includes("clients[0].secret"));
+  assert.ok(!summary.secretsRemaining.some((p) => p.startsWith("smtpServer")));
+});
